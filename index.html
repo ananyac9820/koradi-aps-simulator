@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koradi 660 MW — Automatic Plant Startup Simulator</title>
+<meta name="claude:search" content="An interactive dynamic simulator of the Automatic Plant Startup and shutdown sequence for a 660 MW coal-fired thermal power unit, built from the break-point flow diagrams of an APS write-up document. It runs the full cold, warm or hot startup through 14 break points and the shutdown through 8, driving live process values such as main steam pressure and temperature, turbine speed, generator load, condenser vacuum and feedwater temperature. Dark control-room style with an animated water and steam cycle mimic, KPI tiles, equipment status, trend strips, a reference startup curve, an event log and permissive checklists. Similar to a DCS operator training simulator or an APS sequence viewer.">
+<style>
+:root{
+  --bg:#0e1116; --surf:#161b22; --surf2:#1d242e; --line:#2a323d;
+  --ink:#e6edf3; --ink2:#9aa7b4; --ink3:#6b7785;
+  --c1:#4A90E2; --c2:#C98A1E; --c3:#17A47C; --c4:#AE5FD8;
+  --ok:#17A47C; --warn:#C98A1E; --crit:#D9534F; --idle:#3a434f;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-text-size-adjust:100%}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em}
+.wrap{max-width:1360px;margin:0 auto;padding:14px}
+
+/* header */
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+  padding:12px 14px;background:var(--surf);border:1px solid var(--line);border-radius:12px}
+.tt{font-size:15px}
+.tt small{display:block;color:var(--ink3);font-size:11.5px;font-weight:400;letter-spacing:0}
+.clock{font-family:var(--mono);font-size:13px;color:var(--ink2);text-align:right}
+.clock b{color:var(--ink);font-size:19px;display:block;letter-spacing:.02em}
+
+/* controls */
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;padding:12px;
+  background:var(--surf);border:1px solid var(--line);border-radius:12px;align-items:center}
+.grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.grp>span{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink3);margin-right:2px}
+button{font:inherit;font-size:12.5px;padding:7px 12px;border-radius:8px;cursor:pointer;
+  background:var(--surf2);color:var(--ink);border:1px solid var(--line);transition:.12s}
+button:hover:not(:disabled){border-color:#44505f;background:#242c37}
+button:disabled{opacity:.38;cursor:not-allowed}
+button.on{background:var(--c1);border-color:var(--c1);color:#06101c;font-weight:600}
+button.go{background:var(--ok);border-color:var(--ok);color:#03150f;font-weight:600}
+button.hold{background:var(--warn);border-color:var(--warn);color:#1b1203;font-weight:600}
+button.stop{background:var(--crit);border-color:var(--crit);color:#fff;font-weight:600}
+button.cf{background:var(--c2);border-color:var(--c2);color:#1b1203;font-weight:700;
+  animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+.sep{width:1px;height:26px;background:var(--line)}
+select{font:inherit;font-size:12.5px;padding:6px 8px;border-radius:8px;background:var(--surf2);
+  color:var(--ink);border:1px solid var(--line)}
+
+/* tabs */
+nav{display:flex;gap:4px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{white-space:nowrap;border-radius:8px 8px 0 0;border-bottom-color:transparent}
+nav button.sel{background:var(--surf);border-color:var(--line);border-bottom-color:var(--surf);color:var(--ink)}
+
+/* cards */
+.card{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card>h3{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--ink3);margin-bottom:12px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+
+/* kpi */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:10px}
+.kpi{background:var(--surf2);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.kpi .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink3)}
+.kpi .v{font-family:var(--mono);font-size:23px;font-weight:600;margin-top:3px;letter-spacing:-.01em}
+.kpi .u{font-size:11px;color:var(--ink3);font-family:inherit;font-weight:400;margin-left:3px}
+.kpi .sp{font-size:10.5px;color:var(--ink3);margin-top:2px;font-family:var(--mono)}
+.bar{height:3px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:2px;background:var(--c1);transition:width .3s}
+
+/* phase banner */
+.phase{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;
+  padding:13px 15px;border-radius:12px;background:linear-gradient(90deg,#1b2430,#161b22);
+  border:1px solid var(--line);margin-bottom:12px}
+.phase .bp{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--c1);font-weight:600}
+.phase .st{font-size:16px;font-weight:600;margin-top:2px}
+.phase .lg{font-family:var(--mono);font-size:10.5px;color:var(--ink3);margin-top:3px}
+.pill{font-size:10.5px;padding:4px 10px;border-radius:999px;font-weight:600;
+  text-transform:uppercase;letter-spacing:.07em;white-space:nowrap}
+.p-run{background:rgba(23,164,124,.16);color:var(--ok);border:1px solid rgba(23,164,124,.4)}
+.p-hold{background:rgba(201,138,30,.16);color:var(--warn);border:1px solid rgba(201,138,30,.45)}
+.p-out{background:rgba(217,83,79,.14);color:var(--crit);border:1px solid rgba(217,83,79,.4)}
+.p-idle{background:var(--surf2);color:var(--ink3);border:1px solid var(--line)}
+
+/* mimic */
+.mimic{width:100%;overflow-x:auto}
+.mimic svg{display:block;min-width:720px;width:100%;height:auto}
+.pipe{fill:none;stroke:#39434f;stroke-width:3.5;stroke-linecap:round}
+.pipe.act{stroke:var(--c1);stroke-dasharray:9 7;animation:flow 1.1s linear infinite}
+.pipe.hot{stroke:#D9534F}
+.pipe.hot.act{stroke:#E8803B;stroke-dasharray:9 7;animation:flow .8s linear infinite}
+.pipe.stm.act{stroke:#C98A1E;stroke-dasharray:10 8;animation:flow .7s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-32}}
+.eq{fill:var(--surf2);stroke:var(--line);stroke-width:1.5}
+.eq.run{fill:#123426;stroke:var(--ok)}
+.eq.warm{fill:#33280c;stroke:var(--warn)}
+.lbl{fill:var(--ink2);font:600 10px var(--mono);letter-spacing:.03em}
+.lbl.sm{font-size:8.5px;fill:var(--ink3);font-weight:400}
+.val{fill:var(--ink);font:600 11px var(--mono)}
+.burn{fill:var(--idle)}
+.burn.lit{fill:#E8803B}
+.burn.coal{fill:#D9534F}
+
+/* equipment list */
+.eqlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:7px}
+.eqrow{display:flex;gap:9px;align-items:center;padding:7px 10px;background:var(--surf2);
+  border:1px solid var(--line);border-radius:8px;font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--idle);flex:0 0 auto}
+.dot.run{background:var(--ok);box-shadow:0 0 7px rgba(23,164,124,.6)}
+.dot.warm{background:var(--warn);box-shadow:0 0 7px rgba(201,138,30,.5)}
+.eqrow .s{margin-left:auto;font-size:10px;color:var(--ink3);font-family:var(--mono)}
+
+/* sequence tree */
+.bpl{display:flex;flex-direction:column;gap:7px}
+.bpc{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surf2)}
+.bph{display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer}
+.bph:hover{background:#222a35}
+.bpn{font-family:var(--mono);font-size:10px;color:var(--ink3);width:30px;flex:0 0 auto}
+.bpt{font-size:13px;font-weight:500;flex:1}
+.bpc.done .bpt{color:var(--ink2)}
+.bpc.act{border-color:var(--c1);box-shadow:0 0 0 1px rgba(74,144,226,.3)}
+.bpc.act .bpt{color:var(--ink);font-weight:600}
+.steps{display:none;border-top:1px solid var(--line);padding:4px 0}
+.bpc.open .steps{display:block}
+.srow{display:flex;gap:10px;align-items:flex-start;padding:7px 12px 7px 14px;font-size:12.5px}
+.srow .si{font-family:var(--mono);font-size:9.5px;color:var(--ink3);width:26px;flex:0 0 auto;padding-top:2px}
+.srow .sn{flex:1;color:var(--ink2)}
+.srow.done .sn{color:var(--ink3)}
+.srow.cur{background:rgba(74,144,226,.1)}
+.srow.cur .sn{color:var(--ink);font-weight:600}
+.srow .sm{font-size:10px;color:var(--ink3);font-family:var(--mono);white-space:nowrap;padding-top:2px}
+.tag{font-size:9px;padding:1.5px 6px;border-radius:4px;background:var(--line);color:var(--ink3);
+  text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.tag.man{background:rgba(201,138,30,.18);color:var(--warn)}
+.sprog{height:2px;background:var(--line);margin:3px 12px 0 52px;border-radius:2px;overflow:hidden}
+.sprog i{display:block;height:100%;background:var(--c1);transition:width .2s}
+
+/* trends */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px}
+.tp{background:var(--surf2);border:1px solid var(--line);border-radius:10px;padding:11px}
+.tph{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.tph .n{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink3)}
+.tph .cv{font-family:var(--mono);font-size:15px;font-weight:600}
+.tp canvas{width:100%;height:118px;display:block}
+
+/* log */
+.log{max-height:420px;overflow-y:auto;font-family:var(--mono);font-size:11.5px}
+.lr{display:flex;gap:10px;padding:5px 2px;border-bottom:1px solid #20262f}
+.lr .t{color:var(--ink3);flex:0 0 58px}
+.lr .m{flex:1;color:var(--ink2)}
+.lr.i .m{color:var(--ink)}
+.lr.w .m{color:var(--warn)}
+.lr.a .m{color:var(--crit)}
+.lr.g .m{color:var(--ok)}
+
+/* permissives */
+.perm{display:grid;grid-template-columns:repeat(auto-fit,minmax(248px,1fr));gap:6px}
+.pr{display:flex;gap:9px;align-items:center;padding:7px 10px;background:var(--surf2);
+  border:1px solid var(--line);border-radius:8px;font-size:12px;cursor:pointer;user-select:none}
+.pr:hover{border-color:#44505f}
+.pr .pi{font-family:var(--mono);font-size:9.5px;color:var(--ink3);width:16px}
+.pr .pn{flex:1}
+.chk{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--line);background:var(--bg);
+  flex:0 0 auto;position:relative}
+.chk.on{background:var(--ok);border-color:var(--ok)}
+.chk.on::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;
+  border:solid #03150f;border-width:0 2px 2px 0;transform:rotate(45deg)}
+
+/* table */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid #20262f}
+th{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink3);font-weight:600}
+td.n{font-family:var(--mono);text-align:right}
+tr.hi{background:rgba(74,144,226,.1)}
+.note{font-size:11.5px;color:var(--ink3);margin-top:10px;line-height:1.55}
+.hidden{display:none!important}
+@media(max-width:600px){
+  .wrap{padding:9px}.kpi .v{font-size:20px}.phase .st{font-size:14px}
+  button{padding:7px 10px;font-size:12px}
+}
+</style>
+</head>
+<body data-palette="#4A90E2,#C98A1E,#17A47C,#AE5FD8">
+<div class="wrap">
+
+<header>
+  <div class="tt">Koradi TPS Expansion — 3 × 660 MW · Unit #8
+    <small>Automatic Plant Startup / Shutdown Simulator · modelled on L555-00M-01002 Rev. A flow diagrams</small>
+  </div>
+  <div class="clock">
+    <b id="clk">+000:00</b>
+    <span id="clksub">sequence time (h:mm) · stopped</span>
+  </div>
+</header>
+
+<div class="ctrls">
+  <div class="grp"><span>Run</span>
+    <button id="bPlay" class="go">▶ Start</button>
+    <button id="bReset">↺ Reset</button>
+  </div>
+  <div class="sep"></div>
+  <div class="grp"><span>APS</span>
+    <button id="bIn">APS IN</button>
+    <button id="bHold">HOLD</button>
+    <button id="bOut">APS OUT</button>
+  </div>
+  <div class="sep"></div>
+  <div class="grp"><span>Speed</span>
+    <select id="selSpeed">
+      <option value="1">1× real time</option>
+      <option value="10">10×</option>
+      <option value="60" selected>60×</option>
+      <option value="300">300×</option>
+      <option value="1200">1200×</option>
+    </select>
+  </div>
+  <div class="grp"><span>Sequence</span>
+    <select id="selSeq">
+      <option value="start">Plant startup</option>
+      <option value="stop">Plant shutdown</option>
+    </select>
+  </div>
+  <div class="grp"><span>Mode</span>
+    <select id="selMode">
+      <option value="COLD" selected>Cold start</option>
+      <option value="WARM">Warm start</option>
+      <option value="HOT">Hot start</option>
+    </select>
+  </div>
+  <div class="grp">
+    <button id="bAuto" class="on">Auto-confirm steps</button>
+    <button id="bConfirm" class="cf hidden">✓ Confirm step</button>
+  </div>
+</div>
+
+<nav id="tabs">
+  <button data-t="ov" class="sel">Overview</button>
+  <button data-t="mi">Plant mimic</button>
+  <button data-t="sq">Sequence &amp; break points</button>
+  <button data-t="tr">Trends</button>
+  <button data-t="cv">Startup curve</button>
+  <button data-t="al">Event log</button>
+  <button data-t="pm">Permissives</button>
+  <button data-t="dt">Data table</button>
+</nav>
+
+<div class="phase">
+  <div>
+    <div class="bp" id="phBp">— no break point active —</div>
+    <div class="st" id="phStep">Press “Start”, then select APS IN</div>
+    <div class="lg" id="phLogic"></div>
+  </div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap">
+    <span class="pill p-idle" id="pillAps">APS OUT</span>
+    <span class="pill p-idle" id="pillMode">COLD</span>
+    <span class="pill p-idle" id="pillBlr">BOILER WET</span>
+  </div>
+</div>
+
+<!-- OVERVIEW -->
+<section id="t-ov">
+  <div class="card"><h3>Key plant parameters</h3><div class="kpis" id="kpis"></div></div>
+  <div class="g2">
+    <div class="card"><h3>Rotating equipment &amp; groups</h3><div class="eqlist" id="eqlist"></div></div>
+    <div class="card"><h3>Current break point progress</h3><div id="bpProg"></div></div>
+  </div>
+</section>
+
+<!-- MIMIC -->
+<section id="t-mi" class="hidden">
+  <div class="card"><h3>Water / steam cycle mimic</h3>
+    <div class="mimic" id="mimic"></div>
+    <p class="note">Animated lines carry flow. Green outline = running, amber = warming or part‑load,
+    grey = stopped. Burner tiles light orange for fuel oil and red for coal.</p>
+  </div>
+</section>
+
+<!-- SEQUENCE -->
+<section id="t-sq" class="hidden">
+  <div class="card"><h3>Break point sequence — tap a break point to expand</h3>
+    <div class="bpl" id="bplist"></div>
+  </div>
+</section>
+
+<!-- TRENDS -->
+<section id="t-tr" class="hidden">
+  <div class="card"><h3>Process trends — each panel has its own axis</h3>
+    <div class="tgrid" id="tgrid"></div>
+    <p class="note">One series per panel, directly labelled, so no colour-only identity.
+    Horizontal axis is sequence time; the window follows the run.</p>
+  </div>
+</section>
+
+<!-- CURVE -->
+<section id="t-cv" class="hidden">
+  <div class="card"><h3>Estimated plant startup curve (cold mode) vs. live simulation</h3>
+    <div id="curveWrap"></div>
+    <p class="note">Solid line = reference curve digitised from the document’s startup curve sheet.
+    Dotted vertical line = the live run, time-aligned so boiler light off sits at 300 min on the reference curve;
+    the dot is the live simulated value. Pre-firing cleanup break points happen before this window.
+    The document notes the curve is for reference only.</p>
+  </div>
+</section>
+
+<!-- LOG -->
+<section id="t-al" class="hidden">
+  <div class="card"><h3>Sequence event &amp; alarm log</h3><div class="log" id="log"></div></div>
+</section>
+
+<!-- PERMISSIVES -->
+<section id="t-pm" class="hidden">
+  <div class="g2">
+    <div class="card"><h3>APS startup permissives</h3><div class="perm" id="perm1"></div></div>
+    <div class="card"><h3>Unit startup permissives</h3><div class="perm" id="perm2"></div></div>
+  </div>
+  <div class="card"><h3>Startup mode criteria (from document)</h3>
+    <div class="g2">
+      <div>
+        <table><thead><tr><th>Separator inlet temp</th><th>Boiler mode</th></tr></thead><tbody>
+        <tr><td class="n">T &lt; 120 °C</td><td>Cold startup</td></tr>
+        <tr><td class="n">120 – 260 °C</td><td>Warm startup</td></tr>
+        <tr><td class="n">260 – 340 °C</td><td>Hot startup</td></tr>
+        <tr><td class="n">T &gt; 340 °C</td><td>Very hot startup</td></tr></tbody></table>
+      </div>
+      <div>
+        <table><thead><tr><th>HP inlet casing metal temp</th><th>Turbine mode</th></tr></thead><tbody>
+        <tr><td class="n">T &lt; 120 °C</td><td>Cold startup</td></tr>
+        <tr><td class="n">120 – 350 °C</td><td>Warm startup</td></tr>
+        <tr><td class="n">T &gt; 350 °C</td><td>Hot startup</td></tr></tbody></table>
+      </div>
+    </div>
+    <div class="g2" style="margin-top:12px">
+      <div><table><thead><tr><th>Mode</th><th>2000 RPM soak</th><th>Initial load hold</th></tr></thead>
+      <tbody id="tbHold"></tbody></table></div>
+      <div><table><thead><tr><th>Mode</th><th>5–40 % rate</th><th>40–100 % rate</th></tr></thead>
+      <tbody id="tbRate"></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- DATA TABLE -->
+<section id="t-dt" class="hidden">
+  <div class="card"><h3>Live process values</h3><div id="dtable"></div></div>
+  <div class="card"><h3>Key setpoints referenced in the document</h3>
+    <table><thead><tr><th>Parameter</th><th>Value</th><th>Where it is used</th></tr></thead><tbody>
+      <tr><td>Hotwell normal level</td><td class="n">850 mm</td><td>Initial fill, LCV 08GHC27AA085</td></tr>
+      <tr><td>Gland seal header pressure</td><td class="n">0.25 kg/cm²</td><td>PCV 08MAW01AA701</td></tr>
+      <tr><td>Vacuum established</td><td class="n">0.3453 kg/cm²</td><td>Standby vacuum pump stops</td></tr>
+      <tr><td>Steam admission pressure</td><td class="n">91.8 kg/cm²</td><td>HP bypass to fixed-pressure mode</td></tr>
+      <tr><td>MS temperature at admission</td><td class="n">380 °C</td><td>Turbine steam admission permissive</td></tr>
+      <tr><td>Rated speed</td><td class="n">3000 RPM</td><td>Valve transfer MSV → GV</td></tr>
+      <tr><td>Heat-soak speed hold</td><td class="n">2000 RPM</td><td>HIP rotor thermal stress</td></tr>
+      <tr><td>Rub check speed</td><td class="n">400 RPM</td><td>ATRS rolling</td></tr>
+      <tr><td>Jacking oil pump stop</td><td class="n">800 RPM</td><td>Automatic</td></tr>
+      <tr><td>AOP / turning oil pump stop</td><td class="n">2950 RPM</td><td>Automatic</td></tr>
+      <tr><td>Initial block load</td><td class="n">5 %</td><td>After synchronisation</td></tr>
+      <tr><td>Wet → dry changeover</td><td class="n">20–30 % BMCR</td><td>BCP stops, once-through mode</td></tr>
+      <tr><td>Aux steam changeover to CRH</td><td class="n">≥ 40 % load, &gt;19 kg/cm²</td><td>MOV 08LBC03AA056</td></tr>
+      <tr><td>Aux steam LT header temp</td><td class="n">220 °C</td><td>TCV 08LCE13AA097/98</td></tr>
+      <tr><td>Full load MS pressure / temp</td><td class="n">247 kg/cm² · 565 °C</td><td>100 % TMCR</td></tr>
+      <tr><td>Shutdown rate 100→50 %</td><td class="n">1.5 %/min</td><td>Then 30 min hold at 50 %</td></tr>
+      <tr><td>Shutdown rate below 50 %</td><td class="n">1.0 %/min</td><td>To minimum load</td></tr>
+      <tr><td>Desynchronisation load</td><td class="n">≤ 5 %</td><td>Turbine trip break point</td></tr>
+      <tr><td>Bypass floor pressure</td><td class="n">91.8 kg/cm²</td><td>HP-LP bypass after trip</td></tr>
+    </tbody></table>
+  </div>
+</section>
+
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   1.  SEQUENCE MODEL  — break points & steps from the document
+   ============================================================ */
+const HOLD = {COLD:{soak:180, init:40}, WARM:{soak:0, init:20}, HOT:{soak:0, init:10}};
+const RATE = {COLD:[0.5,1], WARM:[0.5,1], HOT:[1,2]};
+
+// s(name, duration-min, options)
+function s(n,d,o){return Object.assign({n:n,d:d},o||{});}
+
+const STARTUP = [
+ {bp:"APS Startup Preparation", lg:"P-3", steps:[
+   s("Verify APS start permissives (CW, DM/CST level, IA, SA, seal oil, makeup water)",3,{perm:1,set:{}}),
+   s("APS IN selection — operator",2,{man:true}),
+ ]},
+ {bp:"Unit Startup Preparation BP", lg:"P-3", steps:[
+   s("B/T closed cooling water system in service",3,{perm:2,on:{dmcw:1}}),
+   s("Turbine oil supply system & turning gear in service",4,{on:{toil:1,tgear:1}, set:{speed:3}}),
+   s("Auxiliary steam system available — aux boiler / unit crosstie",4,{on:{auxstm:1},set:{auxP:16}}),
+   s("BFPT A & B oil sub-group startup · LP/HP extraction groups to AUTO",3,{on:{bfptoil:1}}),
+   s("Initial fill — condenser hotwell to 850 mm (LCV 08GHC27AA085)",6,{on:{bfill:1},set:{hwl:850}}),
+   s("Initial fill — deaerator (MOV 08GHC14AA147)",5,{set:{dal:1800}}),
+   s("Initial fill — boiler incl. HP heaters; high-point vents closed",7,{set:{sepl:70}}),
+   s("Boiler fuel system ready · MDBFP aux oil pump started",3,{on:{bfill:0,mdbfpoil:1}}),
+ ]},
+ {bp:"LP System Cleanup BP", lg:"L555-00M-00929", steps:[
+   s("Step 1 — Condenser bottom blow (commissioning / after long shutdown only)",10,{man:true,cf:true}),
+   s("Step 2 — Condensate cleanup blow · 1st CEP startup",14,{cf:true,lg:"601A-15",on:{cep:1}}),
+   s("Turbine gland sealing established — MOV 08LBG17AA003, PCV 0.25 kg/cm²",6,{on:{gland:1},set:{glandP:0.25}}),
+   s("Condenser vacuum group startup — both vacuum pumps hogging",10,{lg:"959A-25",on:{vac:2},set:{vacuum:0.345}}),
+   s("Standby vacuum pump stop — vacuum 0.3453 kg/cm² reached",3,{on:{vac:1}}),
+   s("Step 3 — Condensate cleanup bypass blow",14,{cf:true,lg:"601A-39"}),
+   s("Condensate polishing unit start & in service",6,{lg:"969A-50",on:{cpu:1}}),
+   s("Step 4 — Condensate cleanup recirculation",18,{cf:true,lg:"59-10"}),
+   s("Step 5 — LP heater line cleanup blow (1/2)",12,{cf:true,lg:"301A-17"}),
+   s("Deaerator initial heating — MOV 08LBG17AA005, aux steam",10,{on:{daheat:1},set:{daP:1.2,daT:105,fwT:105}}),
+   s("Step 5 — LP heater line cleanup blow (2/2)",12,{cf:true}),
+   s("Step 6 — LP heater line cleanup recirculation (1/2)",14,{cf:true,lg:"302A-17"}),
+   s("Step 7 — LP heater line cleanup recirculation (2/2)",14,{cf:true}),
+   s("MDBFP startup — minimum recirculation, discharge MOV closed",8,{on:{mdbfp:1},set:{fwT:120}}),
+ ]},
+ {bp:"HP System Cleanup BP", lg:"L555-00M-00929", steps:[
+   s("Step 8 — HP heater cleanup blow",14,{cf:true,lg:"801A-21"}),
+   s("Step 9 — HP heater line recirculation",14,{cf:true,lg:"802A-21"}),
+ ]},
+ {bp:"Boiler Cold Cleanup BP", lg:"L555-00M-00929", steps:[
+   s("Step 10 — Boiler cold cleanup blow",18,{cf:true,lg:"904C-2"}),
+   s("Step 11 — Boiler cold cleanup recirculation",18,{cf:true,set:{sepT:60}}),
+ ]},
+ {bp:"Furnace Purge BP", lg:"Boiler startup sequence", steps:[
+   s("FD fan, ID fan, control oil pump & seal air fan start",4,{on:{idf:1,fdf:1,sealair:1}}),
+   s("Boiler banking reset",2,{on:{banking:0}}),
+   s("Air & gas draft group start — furnace draft established",5,{on:{draft:1}}),
+   s("SSC (submerged scraper conveyor) group start",3,{on:{ssc:1}}),
+   s("Boiler circulating water group startup — BCP in service",5,{on:{bcp:1}}),
+   s("Steam air heater group start",3,{on:{sah:1}}),
+   s("Fuel oil group startup — HFO/LDO pressurising pumps",4,{on:{fo:1}}),
+   s("Furnace purge — 5 minutes at purge air flow",5,{on:{purge:1}}),
+   s("Fuel oil leak test",5,{on:{leaktest:1}}),
+   s("Primary air group start — PA fans",4,{on:{pa:1}}),
+ ]},
+ {bp:"Boiler Light Off BP", lg:"Boiler startup sequence", steps:[
+   s("Main & reheat steam drain and boiler drain group ON",4,{on:{drains:1}}),
+   s("Fuel oil burner light off — elevation 1",6,{on:{oilb:4},set:{sepT:150,msT:160,furnT:620}}),
+   s("Boiler hot cleanup circulation",22,{on:{oilb:4},set:{sepT:200,msT:220,msP:12}}),
+   s("HP bypass to AUTO · boiler pressure & temperature rising",55,
+     {on:{oilb:6,hpbp:1},set:{msP:91.8,msT:380,sepT:300,rhT:330,hpT:60,furnT:780}}),
+   s("HP bypass to fixed-pressure control at 91.8 kg/cm²",8,{set:{hpbpPos:65}}),
+   s("LP bypass AUTO → RH pressure to P-sync, fixed-pressure mode",14,
+     {on:{lpbp:1},set:{rhP:18,rhT:350,lpbpPos:60}}),
+ ]},
+ {bp:"Turbine Startup BP", lg:"Turbine startup sequence / ATRS", steps:[
+   s("Turbine steam admission condition OK — MS 91.6 kg/cm², 380 °C L&R",4),
+   s("Turbine reset · ATRS rolling permissive",3,{on:{atrs:1}}),
+   s("ST rolling to 400 RPM — rub check",6,{cf:true,set:{speed:400}}),
+   s("Accelerate to 800 RPM — jacking oil pump stop",4,{set:{speed:800},on:{jop:0}}),
+   s("Accelerate to high-speed hold 2000 RPM",7,{set:{speed:2000}}),
+   s("Speed hold at 2000 RPM for heat soaking",0,{soak:true,set:{hpT:200,msT:400}}),
+   s("Accelerate to rated speed — AOP & turning oil pump stop at 2950 RPM",11,
+     {set:{speed:3000},on:{aop:0,tgear:0}}),
+   s("Field excitation applied · valve transfer MSV → GV",5,{on:{exc:1}}),
+ ]},
+ {bp:"Synchronization & Initial Load BP", lg:"ASS", steps:[
+   s("AVR AUTO · auto synchroniser ON — speed, voltage & phase matching",4,{on:{avr:1}}),
+   s("Generator circuit breaker closed — unit synchronised",2,{on:{gcb:1}}),
+   s("Load to 5 % block load",6,{set:{load:5}}),
+   s("Initial load hold",0,{ihold:true,set:{hpT:260,msT:430,sepT:330}}),
+   s("1st pulveriser warming start",6,{on:{millwarm:1}}),
+ ]},
+ {bp:"ST Load Increase to 20 % BP", lg:"303A-17 / 803A-19", steps:[
+   s("1st pulveriser light off · coal load program ON",9,{on:{mills:1,millwarm:0},set:{load:14,msT:450}}),
+   s("Both BFPT warming initiated — aux steam / unit header",10,{on:{bfptwarm:1}}),
+   s("LP heater drain line cleanup (load > 15 %)",12,{cf:true,lg:"303A-17",set:{load:16}}),
+   s("LP heaters 3 & 4 in line from steam side — drains to AUTO",6,{on:{lph:1},set:{fwT:150}}),
+   s("2nd pulveriser warming start",8,{on:{millwarm:1},set:{load:18}}),
+   s("HP heater drain line cleanup (load > 18 %)",12,{cf:true,lg:"803A-19"}),
+   s("HP heaters 6, 7 & 8 in line from steam side",6,{on:{hph:1},set:{load:20,fwT:190,msT:470}}),
+ ]},
+ {bp:"ST Load Increase to 30 % BP", lg:"171E-15 / 171J-3", steps:[
+   s("2nd pulveriser light off",9,{on:{mills:2,millwarm:0},set:{load:24,furnT:900}}),
+   s("Boiler wet → dry mode changeover · water separator level falls",10,
+     {set:{sepl:0,sepT:360},on:{dry:1}}),
+   s("Boiler circulation pump stop — once-through operation",4,{on:{bcp:0}}),
+   s("1st TDBFP started and taken in service (CRH steam to BFPT)",12,{on:{tdbfp:1},set:{load:27}}),
+   s("MDBFP out of service and shutdown — M→T transfer complete",5,{on:{mdbfp:0},lg:"171E-15"}),
+   s("DA pegging steam changeover: aux steam → CRH (MOV 08LBC03AA058)",6,{on:{dapeg:1},set:{daP:4}}),
+   s("Fuel oil burner shutdown · ESP start · 2nd CPU start",9,{on:{oilb:2,esp:1,cpu:2}}),
+   s("3rd pulveriser warming start & light off",11,{on:{mills:3,oilb:0},set:{load:30,msT:500}}),
+ ]},
+ {bp:"ST Load Increase to 50 % BP", lg:"171E-23", steps:[
+   s("BFPT steam & DA pegging changeover CRH → IP extraction (MOV 08LBD11AA013)",9,
+     {on:{ipext:1},set:{load:35,daP:7}}),
+   s("Auxiliary steam source changeover to CRH — PRV 19 kg/cm², LT header 220 °C",7,
+     {on:{auxcrh:1},set:{load:40,auxP:19}}),
+   s("2nd TDBFP start command — both TDBFP sharing feedwater",9,{on:{tdbfp:2},lg:"171E-23",set:{load:43}}),
+   s("2nd CEP start (≈45 % load)",7,{on:{cep:2},set:{load:46}}),
+   s("Deaerator 100 % LCV to three-element control (61LAA10CL001/2/3)",5,
+     {on:{da3el:1},set:{load:50,msP:150,msT:530,fwT:230,daP:7,daT:160,vacuum:0.12,rhP:26}}),
+ ]},
+ {bp:"ST Load Increase to 75 % BP", lg:"—", steps:[
+   s("4th pulveriser warming start",7,{on:{millwarm:1},set:{load:56}}),
+   s("4th pulveriser light off",11,{on:{mills:4,millwarm:0},set:{load:64}}),
+   s("Load increase towards 75 % · HP & LP bypass fully closed, AUTO backup",22,
+     {set:{load:75,msP:200,msT:550,hpbpPos:0,lpbpPos:0,rhP:38,rhT:565}}),
+ ]},
+ {bp:"ST Load Increase to 100 % BP", lg:"—", steps:[
+   s("5th pulveriser warming start (worst coal only)",7,{on:{millwarm:1},set:{load:82}}),
+   s("5th pulveriser light off",11,{on:{mills:5,millwarm:0},set:{load:90}}),
+   s("Load increase to 100 % TMCR — 247 kg/cm² / 565 °C",26,
+     {set:{load:100,msP:247,msT:565,rhT:565,sepT:420,hpT:540,fwT:290,furnT:1180,
+       rhP:42,daP:9,daT:180,vacuum:0.085}}),
+ ]},
+];
+
+const SHUTDOWN = [
+ {bp:"Load Down to 75 % BP", lg:"Turbine shutdown sequence", steps:[
+   s("Target load & vacuum-up / vacuum-break selection by operator",3,{man:true}),
+   s("ST load reduction at 1.5 %/min",17,{set:{load:78,msP:205}}),
+   s("1st coal burner shutdown",6,{on:{mills:4},set:{load:75}}),
+ ]},
+ {bp:"Load Down to 50 % BP", lg:"—", steps:[
+   s("ST load reduction at 1.5 %/min",17,{set:{load:60,msP:175,msT:552}}),
+   s("2nd coal burner shutdown",7,{on:{mills:3},set:{load:50,msP:150}}),
+   s("ST load hold for 30 min at 50 %",30,{set:{msT:535}}),
+ ]},
+ {bp:"Load Down to 35 % BP", lg:"171J-20", steps:[
+   s("ST load reduction at 1 %/min · aux steam source changeover to PSH",6,
+     {on:{auxcrh:0},set:{load:45}}),
+   s("2nd TDBFP shutdown (below 45 % load)",7,{on:{tdbfp:1},lg:"171J-20"}),
+   s("1st CEP shutdown (40 % load)",6,{on:{cep:1},set:{load:40}}),
+   s("ST load reduction at 1 %/min towards 35 %",6,{set:{load:35,msP:120,msT:510}}),
+ ]},
+ {bp:"T/M Transfer BP", lg:"171E-3 / 171E-39", steps:[
+   s("ST load reduction to 30 % · MDBFP start command",6,{on:{mdbfp:1},lg:"171E-3",set:{load:30}}),
+   s("MDBFP in service",5,{lg:"171E-39"}),
+   s("TDBFP shutdown command — feed control station FCV in control",7,
+     {on:{tdbfp:0},lg:"171J-23",set:{msP:100}}),
+ ]},
+ {bp:"Fuel Changeover BP", lg:"—", steps:[
+   s("Steam air heater group ON · HFO leak test",7,{on:{sah:1,leaktest:1}}),
+   s("3rd coal burner shutdown (below 35 %) · ESP shutdown sequence",8,
+     {on:{mills:2,esp:0},set:{load:26}}),
+   s("HFO burner light off — oil firing introduced",6,{on:{oilb:4}}),
+   s("4th & 5th coal burner shutdown as load reduces towards 20 %",10,
+     {on:{mills:0},set:{load:20,msT:470,furnT:700}}),
+   s("Boiler CW (BCP) group start · separator level develops",8,
+     {on:{bcp:1,dry:0},set:{sepl:50,sepT:330}}),
+   s("Turbine drain, MS-RH steam drain & steam system drain groups ON",6,{on:{drains:1}}),
+ ]},
+ {bp:"Minimum Load BP", lg:"—", steps:[
+   s("Feedwater heater extractions cut off — HPH 8,7,6 below 16 %",9,
+     {on:{hph:0},set:{load:14,fwT:170}}),
+   s("All LP heater extractions cut off below 12 %",7,{on:{lph:0},set:{load:11,fwT:130}}),
+   s("Generator load 5 % command — reduction at 1 %/min",8,{set:{load:5,msP:91.8,msT:400}}),
+ ]},
+ {bp:"Desynchronisation BP", lg:"—", steps:[
+   s("Turbine oil supply group ON · turning gear group ON",4,{on:{aop:1,toil:1}}),
+   s("Turbine trip command · generator breaker opens",3,{on:{gcb:0,exc:0,avr:0},set:{load:0}}),
+   s("Turbine trip feedback from TPS · HP-LP bypass to floor pressure 91.8 kg/cm²",4,
+     {on:{hpbp:1,lpbp:1},set:{hpbpPos:70,lpbpPos:60}}),
+   s("Speed decreases at predefined gradient",9,{set:{speed:400}}),
+   s("Turning gear started near zero speed",5,{on:{tgear:1},set:{speed:3}}),
+ ]},
+ {bp:"Boiler & Turbine Shutdown BP", lg:"—", steps:[
+   s("Last fuel oil burner shutdown · boiler MFT",5,{on:{oilb:0},set:{furnT:400}}),
+   s("Primary air group shutdown",4,{on:{pa:0}}),
+   s("Boiler circulating water group shutdown · BCP off",4,{on:{bcp:0}}),
+   s("Air & flue gas draft group shutdown",5,{on:{draft:0,idf:0,fdf:0,sealair:0},set:{furnT:200}}),
+   s("Boiler banking ON",3,{on:{banking:1,sah:0,fo:0}}),
+   s("CPS out of service (bypass) then CPS shutdown — vacuum break mode",6,{on:{cpu:0}}),
+   s("Condenser vacuum group shutdown",5,{on:{vac:0,gland:0},set:{vacuum:1.03,msP:0,msT:120}}),
+   s("Chemical injection group shutdown",4,{on:{mdbfp:0,cep:0,atrs:0}}),
+ ]},
+];
+
+/* ============================================================
+   2.  PROCESS VARIABLE DEFINITIONS
+   ============================================================ */
+const PVDEF = [
+ {k:"load",  n:"Generator load",        u:"%",       lo:0, hi:100, d:1, kpi:1, trend:1, sp:100},
+ {k:"mw",    n:"Gross output",          u:"MW",      lo:0, hi:660, d:0, kpi:1, calc:st=>st.pv.load*6.6},
+ {k:"speed", n:"Turbine speed",         u:"RPM",     lo:0, hi:3200,d:0, kpi:1, trend:1, sp:3000},
+ {k:"msP",   n:"Main steam pressure",   u:"kg/cm²",  lo:0, hi:260, d:1, kpi:1, trend:1, sp:247},
+ {k:"msT",   n:"Main steam temperature",u:"°C",      lo:30,hi:600, d:0, kpi:1, trend:1, sp:565},
+ {k:"rhP",   n:"Reheat steam pressure", u:"kg/cm²",  lo:0, hi:50,  d:1, kpi:1},
+ {k:"rhT",   n:"Reheat steam temperature",u:"°C",    lo:30,hi:600, d:0, kpi:1},
+ {k:"sepT",  n:"Separator inlet temp",  u:"°C",      lo:30,hi:450, d:0, kpi:1, trend:1},
+ {k:"hpT",   n:"HP casing metal temp",  u:"°C",      lo:30,hi:560, d:0, kpi:1},
+ {k:"vacuum",n:"Condenser vacuum",      u:"kg/cm²",  lo:0, hi:1.05,d:3, kpi:1, inv:1},
+ {k:"fwT",   n:"Feedwater temperature", u:"°C",      lo:30,hi:300, d:0, kpi:1},
+ {k:"daP",   n:"Deaerator pressure",    u:"kg/cm²",  lo:0, hi:12,  d:2},
+ {k:"daT",   n:"Deaerator temperature", u:"°C",      lo:30,hi:200, d:0},
+ {k:"dal",   n:"Deaerator level",       u:"mm",      lo:0, hi:2600,d:0},
+ {k:"hwl",   n:"Hotwell level",         u:"mm",      lo:0, hi:1200,d:0, sp:850},
+ {k:"sepl",  n:"Separator level",       u:"%",       lo:0, hi:100, d:0},
+ {k:"hpbpPos",n:"HP bypass position",   u:"%",       lo:0, hi:100, d:0, kpi:1},
+ {k:"lpbpPos",n:"LP bypass position",   u:"%",       lo:0, hi:100, d:0, kpi:1},
+ {k:"auxP",  n:"Aux steam header press",u:"kg/cm²",  lo:0, hi:25,  d:1},
+ {k:"glandP",n:"Gland seal header press",u:"kg/cm²", lo:0, hi:0.5, d:2},
+ {k:"furnT", n:"Furnace temperature",   u:"°C",      lo:30,hi:1300,d:0},
+];
+const PV0 = {load:0,speed:0,msP:0,msT:40,rhP:0,rhT:40,sepT:35,hpT:35,vacuum:1.033,
+  fwT:35,daP:0,daT:35,dal:0,hwl:0,sepl:0,hpbpPos:0,lpbpPos:0,auxP:0,glandP:0,furnT:30};
+
+const EQDEF = [
+ {k:"cep",  n:"Condensate extraction pump", max:2},
+ {k:"mdbfp",n:"Motor driven BFP", max:1},
+ {k:"tdbfp",n:"Turbine driven BFP", max:2},
+ {k:"bcp",  n:"Boiler circulating pump", max:1},
+ {k:"vac",  n:"Vacuum pump", max:2},
+ {k:"cpu",  n:"Condensate polishing unit", max:2},
+ {k:"idf",  n:"ID fan", max:1},{k:"fdf", n:"FD fan", max:1},
+ {k:"pa",   n:"Primary air fan", max:1},
+ {k:"sah",  n:"Steam air heater", max:1},
+ {k:"mills",n:"Coal pulverisers", max:5},
+ {k:"oilb", n:"Fuel oil burners", max:8},
+ {k:"esp",  n:"Electrostatic precipitator", max:1},
+ {k:"lph",  n:"LP heaters 1–4", max:1},
+ {k:"hph",  n:"HP heaters 6–8", max:1},
+ {k:"gland",n:"Gland seal steam", max:1},
+ {k:"tgear",n:"Turning gear", max:1},
+ {k:"gcb",  n:"Generator breaker", max:1},
+ {k:"hpbp", n:"HP bypass in AUTO", max:1},
+ {k:"lpbp", n:"LP bypass in AUTO", max:1},
+ {k:"ssc",  n:"Submerged scraper conveyor", max:1},
+ {k:"banking",n:"Boiler banking", max:1},
+];
+const EQ0 = {};
+EQDEF.forEach(e=>EQ0[e.k]=0);
+Object.assign(EQ0,{aop:1,jop:1,tgear:0,banking:1,millwarm:0,dmcw:0,toil:0,auxstm:0,
+  bfptoil:0,bfill:0,mdbfpoil:0,daheat:0,drains:0,purge:0,leaktest:0,fo:0,draft:0,
+  sealair:0,atrs:0,exc:0,avr:0,dry:0,dapeg:0,ipext:0,auxcrh:0,da3el:0,bfptwarm:0});
+
+const PERM1 = ["CW system in service","DM storage tank level adequate",
+ "Any two CST level adequate","Instrument air system in service",
+ "Service air system in service","Generator seal oil system in service",
+ "Make-up water system in service"];
+const PERM2 = ["B/T CCW system in service","Turbine oil supply system in service",
+ "Turning gear system in service","Auxiliary steam system available",
+ "LP extraction group AUTO","HP extraction group AUTO","BFPT A oil sub-group startup",
+ "BFPT B oil sub-group startup","Initial filling of condensate system completed",
+ "Initial filling of deaerator completed","Initial filling of boiler incl. HP heaters completed",
+ "Boiler fuel system ready","MDBFP aux oil pump started"];
+
+/* reference startup curve, digitised from the document's curve sheet */
+const CURVE = {
+ load:[[0,0],[300,0],[390,0],[420,5],[460,5],[500,14],[540,24],[580,40],[620,60],[660,85],[705,100]],
+ speed:[[0,0],[330,0],[360,400],[375,2000],[555,2000],[570,3000],[705,3000]],
+ msP:[[0,0],[300,0],[330,12],[360,40],[390,91.8],[460,91.8],[520,120],[600,180],[705,247]],
+ msT:[[0,40],[300,60],[330,160],[360,260],[390,380],[460,420],[520,470],[600,530],[705,565]],
+};
+
+/* ============================================================
+   3.  ENGINE
+   ============================================================ */
+const ST = {
+  seq:"start", mode:"COLD", aps:"OUT", running:false, speed:60,
+  t:0, bi:0, si:0, se:0, entry:null, wait:false, auto:true, done:false, tLight:null,
+  pv:Object.assign({},PV0), eq:Object.assign({},EQ0),
+  perm1:PERM1.map(()=>true), perm2:PERM2.map(()=>true),
+  hist:[], log:[]
+};
+const seq = ()=> ST.seq==="start" ? STARTUP : SHUTDOWN;
+const curBp = ()=> seq()[ST.bi];
+const curStep = ()=> curBp() ? curBp().steps[ST.si] : null;
+
+function stepDur(st){
+  if(st.soak) return HOLD[ST.mode].soak || 2;
+  if(st.ihold) return HOLD[ST.mode].init;
+  return st.d;
+}
+function fmtT(m){
+  const h=Math.floor(m/60), mm=Math.floor(m%60);
+  return (m<0?"-":"+")+String(Math.abs(h)).padStart(3,"0")+":"+String(mm).padStart(2,"0");
+}
+function log(msg,cls){
+  ST.log.unshift({t:fmtT(ST.t),m:msg,c:cls||""});
+  if(ST.log.length>400) ST.log.pop();
+  renderLog();
+}
+function permOk(){
+  return ST.perm1.every(Boolean) && (ST.seq==="stop" || true);
+}
+
+function enterStep(){
+  const st=curStep(); if(!st) return;
+  ST.se=0; ST.entry=Object.assign({},ST.pv); ST.wait=false;
+  if(st.perm===1 && !ST.perm1.every(Boolean)){
+    log("APS start permissive NOT satisfied — sequence held","a");
+    ST.aps="HOLD";
+  }
+  if(st.perm===2 && !ST.perm2.every(Boolean)){
+    log("Unit start permissive NOT satisfied — sequence held","a");
+    ST.aps="HOLD";
+  }
+  log("BP "+(ST.bi+1)+" · "+st.n, st.man?"w":"i");
+}
+function applyOn(on){
+  if(!on) return;
+  for(const k in on){
+    const prev=ST.eq[k]; ST.eq[k]=on[k];
+    if(k==="oilb" && on[k]>0 && ST.tLight===null && ST.seq==="start") ST.tLight=ST.t;
+    if(prev!==on[k]){
+      const d=EQDEF.find(e=>e.k===k);
+      if(d) log(d.n+" → "+(on[k]?(d.max>1?on[k]+" in service":"IN SERVICE"):"STOPPED"),
+        on[k]?"g":"w");
+    }
+  }
+}
+function finishStep(){
+  const st=curStep();
+  applyOn(st.on);
+  if(st.set) for(const k in st.set) ST.pv[k]=st.set[k];
+  ST.si++;
+  if(ST.si>=curBp().steps.length){
+    log("◆ "+curBp().bp+" COMPLETE","g");
+    ST.bi++; ST.si=0;
+    if(ST.bi>=seq().length){
+      ST.done=true; ST.running=false;
+      log("═══ "+(ST.seq==="start"?"PLANT STARTUP COMPLETE — 100 % TMCR":"PLANT SHUTDOWN COMPLETE")+" ═══","g");
+      renderAll(); return;
+    }
+    log("◆ "+curBp().bp+" START","i");
+  }
+  enterStep();
+}
+
+function tick(dtMin){
+  if(!ST.running || ST.done) return;
+  if(ST.aps!=="IN"){ return; }
+  const st=curStep(); if(!st) return;
+  if(ST.wait) return;
+  const dur=Math.max(stepDur(st),0.2);
+  ST.se+=dtMin; ST.t+=dtMin;
+  const p=Math.min(ST.se/dur,1);
+  // ease process values from entry to target
+  if(st.set) for(const k in st.set){
+    const a=ST.entry[k]!==undefined?ST.entry[k]:ST.pv[k];
+    ST.pv[k]=a+(st.set[k]-a)*p;
+  }
+  // derived
+  if(ST.eq.mills>0) ST.pv.furnT=Math.max(ST.pv.furnT, 600+ST.eq.mills*110);
+  if(p>=1){
+    const needs = st.cf || st.man;
+    if(needs && !ST.auto){
+      ST.wait=true;
+      log("⏸ Operator confirmation required: "+st.n,"w");
+      renderAll(); return;
+    }
+    finishStep();
+  }
+}
+
+/* history sampling for trends */
+let lastSample=-99;
+function sample(){
+  if(ST.t-lastSample<1.5 && ST.hist.length) return;
+  lastSample=ST.t;
+  const r={t:ST.t};
+  PVDEF.filter(d=>d.trend).forEach(d=>r[d.k]=ST.pv[d.k]);
+  ST.hist.push(r);
+  if(ST.hist.length>1600) ST.hist.shift();
+}
+
+/* main loop */
+let last=performance.now();
+function loop(now){
+  const dtReal=Math.min((now-last)/1000,0.5); last=now;
+  if(ST.running && !ST.done){
+    const dtMin=dtReal*(ST.speed/60);
+    // sub-step so fast speeds don't skip steps
+    let rem=dtMin, guard=0;
+    while(rem>0 && guard++<400 && !ST.done){
+      const bite=Math.min(rem,0.5); tick(bite); rem-=bite;
+      if(ST.wait||ST.aps!=="IN") break;
+    }
+    sample();
+  }
+  renderLive();
+  requestAnimationFrame(loop);
+}
+
+/* ============================================================
+   4.  RENDER
+   ============================================================ */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+/* --- KPI tiles --- */
+function buildKpis(){
+  $("kpis").innerHTML = PVDEF.filter(d=>d.kpi).map(d=>
+    `<div class="kpi"><div class="k">${esc(d.n)}</div>
+     <div class="v"><span id="kv-${d.k}">—</span><span class="u">${esc(d.u)}</span></div>
+     ${d.sp?`<div class="sp">SP ${d.sp} ${esc(d.u)}</div>`:`<div class="sp">&nbsp;</div>`}
+     <div class="bar"><i id="kb-${d.k}" style="width:0%"></i></div></div>`).join("");
+}
+function paintKpis(){
+  PVDEF.filter(d=>d.kpi).forEach(d=>{
+    const v = d.calc?d.calc(ST):ST.pv[d.k];
+    const el=$("kv-"+d.k); if(el) el.textContent=v.toFixed(d.d);
+    const b=$("kb-"+d.k);
+    if(b){
+      let f=(v-d.lo)/(d.hi-d.lo); if(d.inv) f=1-f;
+      b.style.width=Math.max(0,Math.min(1,f))*100+"%";
+    }
+  });
+}
+
+/* --- equipment list --- */
+function buildEq(){
+  $("eqlist").innerHTML = EQDEF.map(e=>
+    `<div class="eqrow"><span class="dot" id="ed-${e.k}"></span>
+     <span>${esc(e.n)}</span><span class="s" id="es-${e.k}"></span></div>`).join("");
+}
+function paintEq(){
+  EQDEF.forEach(e=>{
+    const v=ST.eq[e.k]||0, d=$("ed-"+e.k), s=$("es-"+e.k);
+    if(!d) return;
+    let cls="";
+    if(e.k==="banking") cls = v?"warm":"";
+    else cls = v? (e.max>1 && v<e.max ? "warm":"run") : "";
+    if(e.k==="millwarm") cls = v?"warm":"";
+    d.className="dot "+cls;
+    s.textContent = e.max>1 ? v+"/"+e.max : (v?"ON":"OFF");
+  });
+}
+
+/* --- phase banner --- */
+function paintPhase(){
+  const bp=curBp(), st=curStep();
+  if(ST.done){
+    $("phBp").textContent="SEQUENCE COMPLETE";
+    $("phStep").textContent = ST.seq==="start"?"Unit at 100 % TMCR":"Unit shut down, boiler banked";
+    $("phLogic").textContent="";
+  } else if(bp && st){
+    $("phBp").textContent="BP "+(ST.bi+1)+" / "+seq().length+" — "+bp.bp;
+    $("phStep").textContent=st.n;
+    const dur=stepDur(st);
+    $("phLogic").textContent=
+      (st.lg?"LOGIC REF "+st.lg+"  ·  ":"")+
+      "step "+(ST.si+1)+"/"+bp.steps.length+
+      "  ·  "+ST.se.toFixed(0)+" / "+dur+" min"+
+      (st.soak?"  ·  heat soak ("+ST.mode+")":"")+
+      (st.ihold?"  ·  initial load hold ("+ST.mode+")":"");
+  }
+  const pa=$("pillAps");
+  pa.textContent = ST.wait?"AWAITING OPERATOR":"APS "+ST.aps;
+  pa.className="pill "+(ST.wait?"p-hold":ST.aps==="IN"?"p-run":ST.aps==="HOLD"?"p-hold":"p-out");
+  $("pillMode").textContent=ST.mode+" START";
+  $("pillMode").className="pill p-idle";
+  const b=$("pillBlr");
+  b.textContent = ST.eq.dry?"BOILER DRY / ONCE-THROUGH":"BOILER WET / RECIRC";
+  b.className="pill "+(ST.eq.dry?"p-run":"p-idle");
+  $("clk").textContent=fmtT(ST.t);
+  $("clksub").textContent="sequence time (h:mm) · "+
+    (ST.done?"complete":ST.running?(ST.speed+"× — "+(ST.aps==="IN"?"advancing":"APS "+ST.aps)):"stopped");
+  $("bConfirm").classList.toggle("hidden",!ST.wait);
+}
+
+/* --- break point progress (overview) --- */
+function paintBpProg(){
+  const bp=curBp();
+  if(!bp){ $("bpProg").innerHTML='<p class="note">Sequence complete.</p>'; return; }
+  const rows=bp.steps.map((st,i)=>{
+    const done=i<ST.si, cur=i===ST.si;
+    const dur=stepDur(st);
+    const p=cur?Math.min(ST.se/Math.max(dur,0.2),1):(done?1:0);
+    return `<div class="srow ${done?"done":""} ${cur?"cur":""}">
+      <span class="si">${done?"✓":cur?"▶":"·"}</span>
+      <span class="sn">${esc(st.n)}</span>
+      ${st.cf||st.man?'<span class="tag man">operator</span>':""}
+      <span class="sm">${dur} min</span></div>
+      ${cur?`<div class="sprog"><i style="width:${p*100}%"></i></div>`:""}`;
+  }).join("");
+  $("bpProg").innerHTML=rows;
+}
+
+/* --- sequence tree --- */
+function buildTree(){
+  $("bplist").innerHTML = seq().map((bp,bi)=>
+   `<div class="bpc" data-bi="${bi}" id="bpc-${bi}">
+      <div class="bph"><span class="bpn">BP${bi+1}</span>
+        <span class="bpt">${esc(bp.bp)}</span>
+        <span class="tag" id="bpst-${bi}">pending</span></div>
+      <div class="steps">${bp.steps.map((st,i)=>
+        `<div class="srow" id="sr-${bi}-${i}"><span class="si" id="sri-${bi}-${i}">·</span>
+         <span class="sn">${esc(st.n)}</span>
+         ${st.cf||st.man?'<span class="tag man">operator</span>':""}
+         ${st.lg?'<span class="tag">'+esc(st.lg)+'</span>':""}
+         <span class="sm">${stepDur(st)} min</span></div>`).join("")}
+      </div></div>`).join("");
+  $("bplist").querySelectorAll(".bph").forEach(h=>
+    h.onclick=()=>h.parentElement.classList.toggle("open"));
+}
+function paintTree(){
+  seq().forEach((bp,bi)=>{
+    const c=$("bpc-"+bi); if(!c) return;
+    const done = bi<ST.bi || ST.done, act = bi===ST.bi && !ST.done;
+    c.classList.toggle("done",done); c.classList.toggle("act",act);
+    if(act) c.classList.add("open");
+    const t=$("bpst-"+bi);
+    t.textContent = done?"complete":act?"in progress":"pending";
+    bp.steps.forEach((st,i)=>{
+      const r=$("sr-"+bi+"-"+i); if(!r) return;
+      const sd = done || bi<ST.bi || (bi===ST.bi && i<ST.si);
+      const sc = bi===ST.bi && i===ST.si && !ST.done;
+      r.classList.toggle("done",sd); r.classList.toggle("cur",sc);
+      $("sri-"+bi+"-"+i).textContent = sd?"✓":sc?"▶":"·";
+    });
+  });
+}
+
+/* --- permissives --- */
+function buildPerm(){
+  const mk=(arr,key,host)=>{
+    $(host).innerHTML=arr.map((p,i)=>
+      `<div class="pr" data-k="${key}" data-i="${i}"><span class="pi">${i+1}</span>
+       <span class="pn">${esc(p)}</span><span class="chk on" id="${key}-${i}"></span></div>`).join("");
+  };
+  mk(PERM1,"perm1","perm1"); mk(PERM2,"perm2","perm2");
+  document.querySelectorAll(".pr").forEach(el=>el.onclick=()=>{
+    const k=el.dataset.k, i=+el.dataset.i;
+    ST[k][i]=!ST[k][i];
+    $(k+"-"+i).classList.toggle("on",ST[k][i]);
+    log((ST[k][i]?"Permissive SATISFIED: ":"Permissive LOST: ")+
+      (k==="perm1"?PERM1:PERM2)[i], ST[k][i]?"g":"a");
+  });
+  $("tbHold").innerHTML=["COLD","WARM","HOT"].map(m=>
+    `<tr><td>${m}</td><td class="n">${HOLD[m].soak} min</td><td class="n">${HOLD[m].init} min</td></tr>`).join("");
+  $("tbRate").innerHTML=["COLD","WARM","HOT"].map(m=>
+    `<tr><td>${m}</td><td class="n">${RATE[m][0]} %/min</td><td class="n">${RATE[m][1]} %/min</td></tr>`).join("");
+}
+
+/* --- log --- */
+function renderLog(){
+  $("log").innerHTML = ST.log.map(l=>
+    `<div class="lr ${l.c}"><span class="t">${l.t}</span><span class="m">${esc(l.m)}</span></div>`).join("");
+}
+
+/* --- data table --- */
+function buildTable(){
+  $("dtable").innerHTML=`<table><thead><tr><th>Tag description</th><th>Value</th><th>Unit</th>
+    <th>Range</th></tr></thead><tbody>${PVDEF.filter(d=>!d.calc).map(d=>
+    `<tr><td>${esc(d.n)}</td><td class="n" id="tv-${d.k}">—</td><td>${esc(d.u)}</td>
+     <td class="n">${d.lo} – ${d.hi}</td></tr>`).join("")}</tbody></table>`;
+}
+function paintTable(){
+  PVDEF.filter(d=>!d.calc).forEach(d=>{
+    const e=$("tv-"+d.k); if(e) e.textContent=ST.pv[d.k].toFixed(d.d);
+  });
+}
+
+/* --- trends --- */
+const COLORS={msP:"#4A90E2", msT:"#C98A1E", speed:"#17A47C", load:"#AE5FD8", sepT:"#4A90E2"};
+function buildTrends(){
+  $("tgrid").innerHTML = PVDEF.filter(d=>d.trend).map(d=>
+    `<div class="tp"><div class="tph"><span class="n">${esc(d.n)} · ${esc(d.u)}</span>
+      <span class="cv" id="tc-${d.k}" style="color:${COLORS[d.k]||"#e6edf3"}">—</span></div>
+      <canvas id="tcv-${d.k}"></canvas></div>`).join("");
+}
+function drawTrend(d){
+  const c=$("tcv-"+d.k); if(!c) return;
+  const dpr=window.devicePixelRatio||1;
+  const w=c.clientWidth||300, h=118;
+  if(c.width!==Math.round(w*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+  const x=c.getContext("2d");
+  x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,w,h);
+  const pad={l:40,r:10,t:10,b:18};
+  const pw=w-pad.l-pad.r, ph=h-pad.t-pad.b;
+  // grid
+  x.strokeStyle="#242c37"; x.lineWidth=1; x.font="9px ui-monospace,monospace";
+  x.fillStyle="#6b7785"; x.textAlign="right"; x.textBaseline="middle";
+  for(let i=0;i<=3;i++){
+    const yy=pad.t+ph*i/3;
+    x.beginPath(); x.moveTo(pad.l,yy); x.lineTo(w-pad.r,yy); x.stroke();
+    x.fillText((d.hi-(d.hi-d.lo)*i/3).toFixed(d.d>1?1:0), pad.l-5, yy);
+  }
+  const H=ST.hist;
+  if(H.length<2){
+    x.fillStyle="#6b7785"; x.textAlign="center";
+    x.fillText("awaiting data", w/2, h/2); return;
+  }
+  const t1=H[H.length-1].t, t0=Math.max(0, Math.min(H[0].t, t1-Math.max(60,t1)));
+  const sx=t=>pad.l+((t-t0)/Math.max(t1-t0,1))*pw;
+  const sy=v=>pad.t+ph-((v-d.lo)/(d.hi-d.lo))*ph;
+  // setpoint line
+  if(d.sp!==undefined){
+    x.save(); x.setLineDash([3,4]); x.strokeStyle="#3a434f";
+    x.beginPath(); x.moveTo(pad.l,sy(d.sp)); x.lineTo(w-pad.r,sy(d.sp)); x.stroke(); x.restore();
+  }
+  // area + line
+  const col=COLORS[d.k]||"#4A90E2";
+  x.beginPath(); x.moveTo(sx(H[0].t), sy(H[0][d.k]));
+  H.forEach(r=>x.lineTo(sx(r.t), sy(r[d.k])));
+  x.strokeStyle=col; x.lineWidth=2; x.lineJoin="round"; x.stroke();
+  x.lineTo(sx(t1),pad.t+ph); x.lineTo(sx(H[0].t),pad.t+ph); x.closePath();
+  const g=x.createLinearGradient(0,pad.t,0,pad.t+ph);
+  g.addColorStop(0,col+"44"); g.addColorStop(1,col+"00");
+  x.fillStyle=g; x.fill();
+  // end marker + direct label
+  const lv=H[H.length-1][d.k];
+  x.beginPath(); x.arc(sx(t1),sy(lv),3.5,0,7); x.fillStyle=col; x.fill();
+  x.strokeStyle="#161b22"; x.lineWidth=2; x.stroke();
+  // time axis
+  x.fillStyle="#6b7785"; x.textAlign="left"; x.textBaseline="top";
+  x.fillText(fmtT(t0), pad.l, pad.t+ph+4);
+  x.textAlign="right"; x.fillText(fmtT(t1), w-pad.r, pad.t+ph+4);
+}
+function paintTrends(){
+  PVDEF.filter(d=>d.trend).forEach(d=>{
+    const e=$("tc-"+d.k); if(e) e.textContent=ST.pv[d.k].toFixed(d.d);
+    if(!$("t-tr").classList.contains("hidden")) drawTrend(d);
+  });
+}
+
+/* --- startup curve --- */
+function buildCurve(){
+  $("curveWrap").innerHTML=["load","speed","msP","msT"].map(k=>{
+    const d=PVDEF.find(p=>p.k===k);
+    return `<div class="tp" style="margin-bottom:10px"><div class="tph">
+      <span class="n">${esc(d.n)} · ${esc(d.u)} — reference vs live</span>
+      <span class="cv" id="cc-${k}" style="color:${COLORS[k]}">—</span></div>
+      <canvas id="ccv-${k}"></canvas></div>`;
+  }).join("");
+}
+function drawCurve(k){
+  const c=$("ccv-"+k); if(!c) return;
+  const d=PVDEF.find(p=>p.k===k);
+  const dpr=window.devicePixelRatio||1, w=c.clientWidth||300, h=118;
+  if(c.width!==Math.round(w*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+  const x=c.getContext("2d"); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,w,h);
+  const pad={l:40,r:12,t:10,b:18}, pw=w-pad.l-pad.r, ph=h-pad.t-pad.b, TMAX=705;
+  x.strokeStyle="#242c37"; x.lineWidth=1; x.font="9px ui-monospace,monospace";
+  x.fillStyle="#6b7785"; x.textAlign="right"; x.textBaseline="middle";
+  for(let i=0;i<=3;i++){
+    const yy=pad.t+ph*i/3;
+    x.beginPath(); x.moveTo(pad.l,yy); x.lineTo(w-pad.r,yy); x.stroke();
+    x.fillText((d.hi-(d.hi-d.lo)*i/3).toFixed(0), pad.l-5, yy);
+  }
+  const sx=t=>pad.l+(Math.min(t,TMAX)/TMAX)*pw, sy=v=>pad.t+ph-((v-d.lo)/(d.hi-d.lo))*ph;
+  const pts=CURVE[k];
+  x.beginPath(); x.moveTo(sx(pts[0][0]),sy(pts[0][1]));
+  pts.forEach(p=>x.lineTo(sx(p[0]),sy(p[1])));
+  x.strokeStyle=COLORS[k]; x.lineWidth=2; x.lineJoin="round"; x.stroke();
+  // live marker, anchored so boiler light off = 300 min on the reference curve
+  const ct = ST.tLight===null ? null : 300+(ST.t-ST.tLight);
+  if(ct!==null){
+    x.save(); x.setLineDash([2,4]); x.strokeStyle="#9aa7b4";
+    x.beginPath(); x.moveTo(sx(ct),pad.t); x.lineTo(sx(ct),pad.t+ph); x.stroke(); x.restore();
+    x.beginPath(); x.arc(sx(ct),sy(ST.pv[k]),4,0,7);
+    x.fillStyle="#e6edf3"; x.fill();
+    x.strokeStyle=COLORS[k]; x.lineWidth=2; x.stroke();
+  }else{
+    x.fillStyle="#6b7785"; x.textAlign="center"; x.textBaseline="middle";
+    x.fillText("live marker starts at boiler light off", pad.l+pw/2, pad.t+ph/2);
+  }
+  x.fillStyle="#6b7785"; x.textAlign="left"; x.textBaseline="top";
+  x.fillText("0 min", pad.l, pad.t+ph+4);
+  x.textAlign="right"; x.fillText("705 min", w-pad.r, pad.t+ph+4);
+}
+function paintCurve(){
+  if($("t-cv").classList.contains("hidden")) return;
+  ["load","speed","msP","msT"].forEach(k=>{
+    const e=$("cc-"+k), d=PVDEF.find(p=>p.k===k);
+    if(e) e.textContent=ST.pv[k].toFixed(d.d);
+    drawCurve(k);
+  });
+}
+
+/* --- mimic SVG --- */
+function buildMimic(){
+  const P=(id,dd,cls)=>`<path id="${id}" class="pipe ${cls||""}" d="${dd}"/>`;
+  const B=(id,xx,yy,ww,hh,label,sub)=>
+    `<g><rect id="${id}" class="eq" x="${xx}" y="${yy}" width="${ww}" height="${hh}" rx="5"/>
+     <text class="lbl" x="${xx+ww/2}" y="${yy+hh/2+1}" text-anchor="middle">${label}</text>
+     ${sub?`<text class="lbl sm" x="${xx+ww/2}" y="${yy+hh/2+13}" text-anchor="middle">${sub}</text>`:""}</g>`;
+  $("mimic").innerHTML=`
+<svg viewBox="0 0 1000 440" xmlns="http://www.w3.org/2000/svg">
+  <!-- furnace -->
+  <rect id="m-furn" class="eq" x="30" y="60" width="150" height="230" rx="7"/>
+  <text class="lbl" x="105" y="80" text-anchor="middle">FURNACE</text>
+  <text class="lbl sm" x="105" y="93" text-anchor="middle" id="m-furnT">— °C</text>
+  <g id="m-burners"></g>
+  <text class="lbl sm" x="105" y="283" text-anchor="middle">burner elevations</text>
+
+  <!-- separator + SH -->
+  ${B("m-sep",200,70,70,46,"SEPAR","level")}
+  <text class="val" x="235" y="130" text-anchor="middle" id="m-sepv">—</text>
+  ${B("m-sh",200,150,70,40,"SH","")}
+  ${B("m-rh",200,205,70,40,"RH","")}
+  ${B("m-eco",200,258,70,34,"ECO","")}
+
+  <!-- main steam -->
+  ${P("m-ms","M270 90 L330 90 L330 40 L560 40","stm")}
+  <text class="lbl" x="348" y="30" text-anchor="middle">MAIN STEAM</text>
+  <text class="val" x="562" y="30" text-anchor="end" id="m-msv">—</text>
+
+  <!-- HP bypass -->
+  ${P("m-hpbp","M430 40 L430 118","stm")}
+  ${B("m-hpbpv",400,118,60,26,"HP BP","")}
+  <text class="val" x="470" y="134" id="m-hpbpv2">—</text>
+
+  <!-- CRH / HRH -->
+  ${P("m-crh","M620 70 L620 150 L270 150","stm")}
+  ${P("m-hrh","M270 225 L350 225 L350 62 L640 62","stm")}
+
+  <!-- LP bypass -->
+  ${P("m-lpbp","M520 62 L520 282 L665 282 L665 300","stm")}
+  ${B("m-lpbpv",490,196,60,26,"LP BP","")}
+  <text class="val" x="560" y="212" id="m-lpbpv2">—</text>
+
+  <!-- turbine -->
+  <g>
+    <path id="m-hp" class="eq" d="M570 26 L615 20 L615 60 L570 54 Z"/>
+    <text class="lbl sm" x="592" y="44" text-anchor="middle">HP</text>
+    <path id="m-ip" class="eq" d="M640 24 L695 16 L695 64 L640 56 Z"/>
+    <text class="lbl sm" x="667" y="44" text-anchor="middle">IP</text>
+    <path id="m-lp" class="eq" d="M705 20 L785 6 L785 74 L705 60 Z"/>
+    <text class="lbl sm" x="745" y="44" text-anchor="middle">LP</text>
+    ${P("m-shaft","M615 40 L640 40 M695 40 L705 40 M785 40 L820 40")}
+    <circle id="m-gen" class="eq" cx="855" cy="40" r="34"/>
+    <text class="lbl" x="855" y="37" text-anchor="middle">GEN</text>
+    <text class="val" x="855" y="51" text-anchor="middle" id="m-mw">—</text>
+    ${P("m-gcb","M889 40 L950 40")}
+    <rect id="m-gcbv" class="eq" x="912" y="30" width="20" height="20" rx="3"/>
+    <text class="lbl sm" x="922" y="68" text-anchor="middle">GCB</text>
+    <text class="lbl sm" x="672" y="96" text-anchor="middle" id="m-spd">— RPM</text>
+  </g>
+
+  <!-- condenser -->
+  ${B("m-cond",660,300,170,50,"CONDENSER","")}
+  ${P("m-exh","M745 74 L745 300")}
+  <text class="val" x="745" y="372" text-anchor="middle" id="m-vac">—</text>
+  ${P("m-cw1","M992 316 L832 316")} ${P("m-cw2","M832 338 L992 338")}
+  <text class="lbl sm" x="912" y="306" text-anchor="middle">CW IN</text>
+  <text class="lbl sm" x="912" y="354" text-anchor="middle">CW OUT</text>
+
+  <!-- condensate train -->
+  ${P("m-cond2","M700 350 L700 395 L640 395","")}
+  ${B("m-cep",560,382,76,30,"CEP","2 × 50%")}
+  ${P("m-cpu","M560 397 L520 397")}
+  ${B("m-cpuv",452,382,68,30,"CPU","polisher")}
+  ${P("m-lph","M452 397 L410 397")}
+  ${B("m-lphv",330,382,80,30,"LPH 1–4","")}
+  ${P("m-da1","M330 397 L300 397 L300 350")}
+  ${B("m-dav",240,318,120,32,"DEAERATOR","")}
+  <text class="val" x="300" y="364" text-anchor="middle" id="m-dav2">—</text>
+  ${P("m-bfp","M240 334 L190 334 L190 370")}
+  ${B("m-bfpv",100,356,90,30,"BFP","MD / TD")}
+  ${P("m-hph","M100 371 L70 371 L70 338 M100 323 L190 323 L190 275 L200 275")}
+  ${B("m-hphv",20,308,80,30,"HPH 6–8","")}
+  <text class="lbl sm" x="145" y="408" text-anchor="middle" id="m-bfpst">—</text>
+  <text class="lbl sm" x="60" y="300" text-anchor="middle" id="m-fwT">— °C</text>
+</svg>`;
+  // burner tiles
+  let g="";
+  for(let r=0;r<4;r++) for(let cc=0;cc<4;cc++)
+    g+=`<rect class="burn" id="bn-${r*4+cc}" x="${46+cc*28}" y="${175+r*22}" width="20" height="13" rx="2"/>`;
+  document.getElementById("m-burners").innerHTML=g;
+}
+function mset(id,cls){const e=$(id); if(e) e.className.baseVal!==undefined?e.setAttribute("class",cls):e.className=cls;}
+function paintMimic(){
+  if($("t-mi").classList.contains("hidden")) return;
+  const p=ST.pv, e=ST.eq;
+  const fire = e.oilb>0||e.mills>0;
+  mset("m-furn","eq "+(fire?"run":e.draft?"warm":""));
+  mset("m-sep","eq "+(p.msP>1?"run":""));
+  mset("m-sh","eq "+(p.msT>200?"run":""));
+  mset("m-rh","eq "+(p.rhT>200?"run":""));
+  mset("m-eco","eq "+(e.mdbfp||e.tdbfp?"run":""));
+  mset("m-ms","pipe stm "+(p.msP>2?"act":""));
+  mset("m-crh","pipe stm "+(e.gcb?"act":""));
+  mset("m-hrh","pipe stm "+(p.rhP>1?"act":""));
+  mset("m-hpbp","pipe stm "+(p.hpbpPos>1?"act":""));
+  mset("m-lpbp","pipe stm "+(p.lpbpPos>1?"act":""));
+  mset("m-hpbpv","eq "+(p.hpbpPos>1?"warm":""));
+  mset("m-lpbpv","eq "+(p.lpbpPos>1?"warm":""));
+  const rolling=p.speed>50;
+  ["m-hp","m-ip","m-lp"].forEach(i=>mset(i,"eq "+(e.gcb?"run":rolling?"warm":"")));
+  mset("m-gen","eq "+(e.gcb?"run":e.exc?"warm":""));
+  mset("m-gcbv","eq "+(e.gcb?"run":""));
+  mset("m-shaft","pipe "+(rolling?"act":""));
+  mset("m-exh","pipe stm "+(p.load>1?"act":""));
+  mset("m-cond","eq "+(p.vacuum<0.5?"run":""));
+  mset("m-cw1","pipe "+(p.vacuum<0.9?"act":""));
+  mset("m-cw2","pipe "+(p.vacuum<0.9?"act":""));
+  mset("m-cep","eq "+(e.cep?(e.cep>1?"run":"warm"):""));
+  mset("m-cond2","pipe "+(e.cep?"act":""));
+  mset("m-cpu","pipe "+(e.cep?"act":""));
+  mset("m-cpuv","eq "+(e.cpu?"run":""));
+  mset("m-lph","pipe "+(e.cep?"act":""));
+  mset("m-lphv","eq "+(e.lph?"run":""));
+  mset("m-da1","pipe "+(e.cep?"act":""));
+  mset("m-dav","eq "+(e.daheat||p.daT>60?"run":""));
+  mset("m-bfp","pipe "+(e.mdbfp||e.tdbfp?"act":""));
+  mset("m-bfpv","eq "+(e.tdbfp?"run":e.mdbfp?"warm":""));
+  mset("m-hph","pipe "+(e.mdbfp||e.tdbfp?"act":""));
+  mset("m-hphv","eq "+(e.hph?"run":""));
+  for(let i=0;i<16;i++){
+    const el=$("bn-"+i); if(!el) continue;
+    let c="burn";
+    if(i<e.oilb) c="burn lit";
+    else if(i>=8 && i-8 < e.mills*2) c="burn coal";
+    el.setAttribute("class",c);
+  }
+  const T=(id,v)=>{const x=$(id); if(x) x.textContent=v;};
+  T("m-furnT",p.furnT.toFixed(0)+" °C");
+  T("m-sepv",ST.eq.dry?"DRY":p.sepl.toFixed(0)+" %");
+  T("m-msv",p.msP.toFixed(0)+" kg/cm² · "+p.msT.toFixed(0)+" °C");
+  T("m-hpbpv2",p.hpbpPos.toFixed(0)+"%");
+  T("m-lpbpv2",p.lpbpPos.toFixed(0)+"%");
+  T("m-mw",(p.load*6.6).toFixed(0)+" MW");
+  T("m-spd",p.speed.toFixed(0)+" RPM");
+  T("m-vac",p.vacuum.toFixed(3)+" kg/cm²");
+  T("m-dav2",p.daP.toFixed(2)+" kg/cm² · "+p.daT.toFixed(0)+" °C");
+  T("m-fwT",p.fwT.toFixed(0)+" °C");
+  T("m-bfpst", e.tdbfp?e.tdbfp+" × TDBFP":e.mdbfp?"MDBFP":"stopped");
+}
+
+/* --- aggregate --- */
+function renderLive(){ paintKpis(); paintEq(); paintPhase(); paintBpProg(); paintTree();
+  paintTrends(); paintCurve(); paintMimic(); paintTable(); }
+function renderAll(){ renderLive(); renderLog(); }
+
+/* ============================================================
+   5.  UI WIRING
+   ============================================================ */
+$("tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  $("tabs").querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x===b));
+  ["ov","mi","sq","tr","cv","al","pm","dt"].forEach(t=>
+    $("t-"+t).classList.toggle("hidden",t!==b.dataset.t));
+  renderLive();
+});
+$("bPlay").onclick=()=>{
+  if(ST.done) return;
+  ST.running=!ST.running;
+  $("bPlay").textContent = ST.running?"⏸ Pause":"▶ Start";
+  $("bPlay").className = ST.running?"hold":"go";
+  if(ST.running && ST.aps==="OUT"){ setAps("IN"); }
+  log(ST.running?"Simulation running":"Simulation paused","i");
+};
+function setAps(m){
+  if(m==="IN" && !ST.perm1.every(Boolean)){
+    log("Cannot select APS IN — start permissives not satisfied","a");
+    return;
+  }
+  const prev=ST.aps; ST.aps=m;
+  ["bIn","bHold","bOut"].forEach(id=>$(id).classList.remove("on","hold","stop"));
+  if(m==="IN"){ $("bIn").classList.add("go"); }
+  if(m==="HOLD"){ $("bHold").classList.add("hold"); }
+  if(m==="OUT"){ $("bOut").classList.add("stop"); }
+  if(prev!==m){
+    if(m==="IN"){ log("APS IN selected — sequence advancing","g");
+      if(!curStep().n || ST.t===0) enterStep(); }
+    if(m==="HOLD") log("APS HOLD — sequence stopped at current step, awaiting operator","w");
+    if(m==="OUT"){ log("APS OUT — sequence stops advancing and is terminated","a"); ST.running=false;
+      $("bPlay").textContent="▶ Start"; $("bPlay").className="go"; }
+  }
+}
+$("bIn").onclick=()=>setAps("IN");
+$("bHold").onclick=()=>setAps("HOLD");
+$("bOut").onclick=()=>setAps("OUT");
+$("bConfirm").onclick=()=>{
+  if(!ST.wait) return;
+  log("✓ Operator confirmed step completion criteria","g");
+  ST.wait=false; finishStep();
+};
+$("bAuto").onclick=()=>{
+  ST.auto=!ST.auto; $("bAuto").classList.toggle("on",ST.auto);
+  log("Operator step confirmation: "+(ST.auto?"AUTO":"MANUAL"),"i");
+};
+$("selSpeed").onchange=e=>{ST.speed=+e.target.value;};
+$("selMode").onchange=e=>{
+  ST.mode=e.target.value;
+  if(ST.mode==="WARM"){ST.pv.sepT=Math.max(ST.pv.sepT,180);ST.pv.hpT=Math.max(ST.pv.hpT,200);}
+  if(ST.mode==="HOT"){ST.pv.sepT=Math.max(ST.pv.sepT,300);ST.pv.hpT=Math.max(ST.pv.hpT,380);}
+  log("Startup mode set to "+ST.mode+" — soak "+HOLD[ST.mode].soak+
+      " min, initial load hold "+HOLD[ST.mode].init+" min","i");
+  buildTree(); renderAll();
+};
+$("selSeq").onchange=e=>{ ST.seq=e.target.value; reset(true); };
+
+function reset(keepSeq){
+  const sq=ST.seq, md=ST.mode, sp=ST.speed, au=ST.auto;
+  Object.assign(ST,{seq:sq,mode:md,speed:sp,auto:au,aps:"OUT",running:false,
+    t:0,bi:0,si:0,se:0,entry:null,wait:false,done:false,tLight:null,
+    pv:Object.assign({},PV0), eq:Object.assign({},EQ0), hist:[], log:[]});
+  if(ST.seq==="stop"){
+    // shutdown starts from unit at 100 % TMCR
+    Object.assign(ST.pv,{load:100,speed:3000,msP:247,msT:565,rhP:42,rhT:565,sepT:420,
+      hpT:540,vacuum:0.09,fwT:290,daP:9,daT:180,dal:2000,hwl:850,sepl:0,
+      hpbpPos:0,lpbpPos:0,auxP:19,glandP:0.25,furnT:1180});
+    Object.assign(ST.eq,{cep:2,tdbfp:2,mdbfp:0,bcp:0,vac:1,cpu:2,idf:1,fdf:1,pa:1,
+      sah:0,mills:5,oilb:0,esp:1,lph:1,hph:1,gland:1,tgear:0,gcb:1,hpbp:1,lpbp:1,
+      ssc:1,banking:0,aop:0,jop:0,draft:1,sealair:1,fo:1,atrs:1,exc:1,avr:1,dry:1,
+      dapeg:1,ipext:1,auxcrh:1,da3el:1,toil:1,dmcw:1,auxstm:1,drains:0});
+  }
+  lastSample=-99;
+  $("bPlay").textContent="▶ Start"; $("bPlay").className="go";
+  ["bIn","bHold","bOut"].forEach(id=>$(id).classList.remove("on","go","hold","stop"));
+  $("bOut").classList.add("stop");
+  buildTree();
+  log("Simulator reset — "+(ST.seq==="start"?"plant startup":"plant shutdown from 100 % TMCR")+
+      " ("+ST.mode+" mode)","i");
+  enterStep();
+  renderAll();
+}
+$("bReset").onclick=()=>reset();
+
+/* init */
+buildKpis(); buildEq(); buildPerm(); buildTable(); buildTrends(); buildCurve(); buildMimic();
+reset();
+window.addEventListener("resize",()=>{paintTrends();paintCurve();});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
