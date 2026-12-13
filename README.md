@@ -1,4 +1,4 @@
-# Koradi 660 MW — Automatic Plant Startup (APS) Simulator
+# Koradi 660 MW Power Plant Simulator
 
 An interactive simulator of the Automatic Plant Startup and shutdown sequence of a 660 MW coal-fired unit, built from the break-point flow diagrams of the APS write-up.
 
