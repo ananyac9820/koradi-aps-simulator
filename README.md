@@ -2,7 +2,7 @@
 
 An interactive simulator of the Automatic Plant Startup and shutdown sequence of a 660 MW coal-fired unit, built from the break-point flow diagrams of the APS write-up.
 
-**Live:** https://koradi-aps-simulator.vercel.app
+**Live:** https://koradi-power-plant-simulator.vercel.app
 
 ## What it does
 - 14 startup break points (APS prep → unit prep → LP/HP cleanup → boiler cold cleanup → furnace purge → light-off → turbine startup → sync → 20/30/50/75/100 % load) and 8 shutdown break points.
